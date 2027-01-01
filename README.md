@@ -1,6 +1,6 @@
 # Tolppa
 
-Sähköautojen latauspaikkojen hinnat Porvoossa samalla kartalla.
+Sähköautojen julkisten latauspaikkojen hinnat koko Suomessa samalla kartalla.
 
 - `sivu/` on sovellus.
 - `hae.mjs` hakee latauspaikat ja hinnat.
