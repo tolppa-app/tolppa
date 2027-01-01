@@ -4,7 +4,7 @@ const API = process.env.API || 'https://afir.digitraffic.fi/api/charging-network
 const OUT = process.env.OUT || 'sivu/data.json';
 const ALV = 25.5;
 const katu = t => (t || '').replace(/^(\d+\w?), (.+)$/, '$2 $1');   // "9, Katu" muotoon "Katu 9"
-const NIMET = {KCH: 'K-Lataus', '001': 'Virta', FIN: 'Virta', WLT: 'Wolttinen', PLG: 'Plugit', NES: 'Neste', EVE: 'Evenli', FPP: 'Finnpark', 911: 'Porsche', KAR: 'Kärkkäinen', WTY: 'Wattery'};
+const NIMET = {KCH: 'K-Lataus', '001': 'Virta', FIN: 'Virta', WLT: 'Wolttinen', HLN: 'Helen', PLG: 'Plugit', NES: 'Neste', EVE: 'Evenli', FPP: 'Finnpark', 911: 'Porsche', KAR: 'Kärkkäinen', WTY: 'Wattery'};
 
 async function json(url) {
   for (let i = 1; ; i++) {
@@ -61,8 +61,8 @@ export function paikka(f, hinnat) {
     const t = [...new Set(c.tariffIds || [])].map(i => hinnat.get(`${o.partyId}*${i}`)).filter(Boolean)
       .sort((a, b) => (b.type === 'AD_HOC_PAYMENT') - (a.type === 'AD_HOC_PAYMENT')).find(t => !/^PROFILE/.test(t.type || ''));
     const h = t ? hinnasto(t) : {w: [], x: '', l: 0}; if (t?.lastUpdated > upd) upd = t.lastUpdated;
-    const r = {kw: Math.round((c.maxElectricPower || 0) / 1000), n: 1, c: c.standard === 'CHADEMO' ? 'CHAdeMO' : '', ...h};
-    const k = JSON.stringify([r.kw, r.c, r.w, r.x]); g.has(k) ? g.get(k).n++ : g.set(k, r);
+    const r = {kw: Math.round((c.maxElectricPower || 0) / 1000), n: 1, c: c.standard === 'CHADEMO' ? 'CHAdeMO' : '', d: c.powerType === 'DC' ? 1 : 0, ...h};
+    const k = JSON.stringify([r.kw, r.c, r.d, r.w, r.x]); g.has(k) ? g.get(k).n++ : g.set(k, r);
   }
   const k = siisti(p.address.city || ''), pois = [n, o.details?.name, 'Lataus'];
   let w = (p.name || '').replace(/, ?Finland$/, '');
@@ -70,14 +70,18 @@ export function paikka(f, hinnat) {
   // Kaupungin nimi näkyy erikseen, joten se poistetaan paikan nimestä
   w = w.replace(/\bID ?\d+\b/g, '').split(/\s+/).filter(x => x.replace(/[^\p{L}-]/gu, '').toLowerCase() !== k.toLowerCase()).join(' ').replace(/^[\s,\/-]+|[\s,\/-]+$/g, '');
   w = w.charAt(0).toUpperCase() + w.slice(1);
+  w = w.replace(/^GmbH IONITY ?/, '');
   const os = siisti(katu(p.address.street));
   return {id: `${o.partyId}-${p.id}`.replace(/[^\w-]/g, '_'), n, w: w || os || k, os, k, at: [+la.toFixed(5), +lo.toFixed(5)], upd: upd.slice(0, 10), g: [...g.values()].sort((a, b) => a.kw - b.kw)};
 }
 // PORVOO -> Porvoo
 const siisti = t => t.trim().replace(/\s+/g, ' ').replace(/^[\p{Lu}\s\d-]{4,}$/u, x => x.toLowerCase().replace(/(^|[\s-])\p{L}/gu, y => y.toUpperCase()));
 const sisalla = f => { const [lo, la] = f.geometry?.coordinates || []; return f.properties.address?.countryCode === 'FIN' && lo > 19 && lo < 32 && la > 59.7 && la < 70.2; };
-// Taloyhtiöiden laturit ja yhtiöiden testilaitteet jätetään pois
-const pois = f => /^(as\.? ?oy|asunto ?-?(oy|osake)|bost)|\btest(ing|i)?\b/i.test(f.properties.name || '');
+// Pois jäävät taloyhtiöiden ja vuokralaisten laturit, henkilökunnan laturit ja yhtiöiden testilaitteet
+const TALO = /^(as|asunto|bost)\b|(^|[\s,(-])(as\.? ?oy|asoy|asunto ?-?(oy|osake)|bostads ?ab|bab)\b|taloyhti|asuinkiinteist|asunnot oy|palveluasun|psoas|asukkaa|asukaspys|vuokralais|vuokraaj/i;
+const TYO = /henkilökun|henkilöst|\bstaff\b|\bprivate\b|\byksityinen\b/i, TESTI = /\btest(ing|i)?\b/i;
+const pois = f => { const n = f.properties.name || ''; return !/julkinen/i.test(n) && (TALO.test(n) || TYO.test(n)) || TESTI.test(n); };
+
 
 const [paikat, tariffit] = [await kaikki('locations', 'features'), await kaikki('tariffs', 'tariffs')];
 const hinnat = new Map(tariffit.map(t => [`${t.partyId}*${t.id}`, t]));
