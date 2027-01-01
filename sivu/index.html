@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="fi"><head><meta charset="utf-8">
+<title>Tolppa</title>
+<meta name="description" content="Sähköautojen latauspaikkojen hinnat Porvoossa samalla kartalla.">
+<link rel="apple-touch-icon" href="kuvake.png"><link rel="icon" href="kuvake.png"><meta name="apple-mobile-web-app-title" content="Tolppa"><meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;600;800&family=Unbounded:wght@700&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#15171c);--tile:light-dark(#f1f2f5,#21242b);--ink:light-dark(#101216,#f5f6f8);--inv:light-dark(#fff,#101216);--dim:light-dark(#575d68,#a9afba);--line:light-dark(#c9cdd5,#4a505c);--lime:#c9ff3b;--ev:light-dark(#4a3aff,#aaa1ff);--red:light-dark(#c2182b,#ff8f8f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root[data-mode=light]{color-scheme:light!important}:root[data-mode=dark]{color-scheme:dark!important}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Onest,system-ui,sans-serif;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer}[hidden]{display:none!important}
+:focus-visible{outline:3px solid var(--ev);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+.map{position:sticky;top:0;height:52vh;height:52svh;min-height:330px;overflow:hidden;z-index:0}
+#map{position:absolute;inset:0;background:light-dark(#e6eadf,#232a33);font:inherit}
+.brand{position:absolute;left:14px;top:14px;z-index:900;background:var(--bg);border-radius:22px;padding:9px 18px 10px;box-shadow:0 4px 18px #0003;pointer-events:none}
+h1{margin:0;font:700 23px/1.1 Unbounded,Onest,sans-serif;letter-spacing:-.03em}
+.brand p{margin:3px 0 0;font-size:13px;line-height:1.2;color:var(--dim)}
+.acts{position:absolute;right:14px;top:14px;z-index:900;display:flex;gap:8px}
+.acts button{width:48px;height:48px;border:0;border-radius:50%;background:var(--bg);box-shadow:0 4px 18px #0003;display:grid;place-items:center;padding:0}
+.acts svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.leaflet-bottom{margin-bottom:30px}
+.leaflet-bar{border:0!important;border-radius:24px!important;overflow:hidden;box-shadow:0 4px 18px #0003!important;margin:0 14px 10px 0!important}
+.leaflet-bar a{width:48px!important;height:44px!important;line-height:44px!important;font-size:22px!important;background:var(--bg)!important;color:var(--ink)!important;border-color:var(--tile)!important}.leaflet-bar a.leaflet-disabled{color:var(--line)!important}
+.leaflet-control-attribution{font-size:13px!important;background:var(--bg)!important;color:var(--dim)!important;border-radius:0 10px 10px 0}.leaflet-control-attribution a{color:inherit!important;text-decoration:underline}
+.pin{position:absolute;transform:translate(-50%,-50%);border-radius:20px;background:var(--ink);color:var(--inv);font:800 14px/1 Onest,system-ui,sans-serif;cursor:pointer;padding:9px 11px;white-space:nowrap;box-shadow:0 2px 8px #0005}
+.pin::after{content:"";position:absolute;inset:-7px}
+.pin.ev{background:var(--ev)}.pin.demo{background:var(--bg);color:var(--ink);outline:2px dashed var(--dim);outline-offset:-2px;font-weight:600}.pin.best{background:var(--lime);color:#101216;font-size:17px;padding:10px 14px}
+.pin.on{outline:3px solid var(--ink);outline-offset:3px}
+</style>
+<main><div class="map"><div id="map" role="region" aria-label="Porvoon kartta"></div>
+<div class="brand"><h1>Tolppa</h1><p>Lataushinnat Porvoossa</p></div>
+<div class="acts"><button id="all" aria-label="Näytä koko Porvoo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button><button id="mode"></button></div></div>
+<style>
+.sheet{position:relative;z-index:1;margin-top:-28px;background:var(--bg);border-radius:28px 28px 0 0;padding:20px 16px 32px;box-shadow:0 -8px 30px #0002;min-height:60vh}
+.seg{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;background:var(--tile);border-radius:26px;padding:4px}
+.seg button{min-height:44px;border:0;border-radius:22px;background:none;font-weight:600;padding:0;font-size:15px}
+.seg [aria-pressed=true]{background:var(--ink);color:var(--inv)}
+#seg[hidden]+#hero{margin-top:0}#hero{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px}#hero>:last-child:nth-child(odd){grid-column:1/-1}
+.top{border:0;border-radius:24px;text-align:left;padding:16px 16px 15px;background:var(--lime);color:#101216;display:flex;flex-direction:column;justify-content:flex-start}
+.top.e{background:#4a3aff;color:#fff}.top.q{background:#ff7d52}
+.duo{padding:0;overflow:hidden}.duo button{flex:1;border:0;background:none;text-align:left;padding:14px 16px;color:inherit}.duo button+button{border-top:2px solid #10121626}.duo.e button+button{border-color:#ffffff40}.duo strong{font-size:34px}.duo button:focus-visible{outline-color:currentColor;outline-offset:-5px;border-radius:24px}
+.top span{display:block;font-size:14px;font-weight:600}.top strong{display:block;font-size:40px;line-height:1.1;font-weight:800;letter-spacing:-.04em;font-variant-numeric:tabular-nums;margin:4px 0}.top strong small{font-size:15px;letter-spacing:0;font-weight:600;margin-left:4px}
+.tools{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:14px 0 4px}
+input,select{width:100%;min-height:46px;border:0;border-radius:23px;background:var(--tile);padding:4px 16px;font-size:16px}input::placeholder{color:var(--dim);opacity:1}
+.chk{display:flex;flex-wrap:wrap;gap:4px 18px;grid-column:1/-1}.chk label{display:flex;gap:8px;align-items:center;min-height:44px}.chk input{width:22px;min-height:22px;height:22px;accent-color:var(--ev)}
+#sum{margin:10px 0 8px;font-weight:600;color:var(--dim);font-size:15px}
+ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}li{background:var(--tile);border-radius:22px}
+.row{display:grid;grid-template-columns:42px minmax(0,1fr) auto;gap:12px;width:100%;text-align:left;background:none;border:0;border-radius:22px;padding:12px 16px 12px 12px;align-items:center}
+.av{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:var(--ink);color:var(--inv);font-weight:800;font-size:17px}.ev .av{background:var(--ev)}.av svg{width:20px;fill:currentColor}
+.row b{display:block;line-height:1.25}.row small{font-size:14px;color:var(--dim)}.old{color:var(--red)!important}
+.pr{text-align:right;font-weight:800;font-size:22px;line-height:1.1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}.pr small{display:block;font-weight:400;letter-spacing:0}
+.more{padding:4px 16px 16px}.more dl{display:grid;grid-template-columns:1fr auto;gap:6px 12px;margin:0 0 14px}.more dd{margin:0;text-align:right}
+form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px;align-items:end}form label{font-size:14px}form input,form select{background:var(--bg)}
+.btn{min-height:46px;border:0;border-radius:23px;background:var(--lime);color:#101216;font-weight:800;padding:4px 16px}
+.msg{margin:8px 0 0;font-size:15px}#more{width:100%;min-height:48px;margin-top:10px;border:0;border-radius:24px;background:var(--ink);color:var(--inv);font-weight:600}#undo{background:none;border:0;text-decoration:underline;min-height:44px;padding:0}
+.note a{color:inherit}.more dd small,.more dt small{color:var(--dim)}.note{font-size:13px;color:var(--dim);margin:14px 0 0}
+@media(min-width:760px){main{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(360px,1fr)}.map{height:100vh;height:100svh}.sheet{margin:0 0 0 -28px;border-radius:28px 0 0 28px;padding:24px;min-height:100vh}.leaflet-bottom{margin-bottom:0}.leaflet-right{right:28px}.acts{right:42px}}
+</style>
+<section class="sheet"><div class="seg" id="seg" hidden role="group" aria-label="Mitä etsit"></div><div id="hero"></div>
+<div class="tools"><input id="q" type="search" placeholder="Hae aluetta tai ketjua" aria-label="Hae aluetta tai ketjua"><select id="sort" aria-label="Järjestys"></select><div class="chk" id="chk"><label><input type="checkbox" id="fast">Pikalataus, 150 kW+</label></div></div>
+<p id="sum" aria-live="polite"></p><ul id="list"></ul><button id="more" hidden></button><button id="undo" hidden>Poista omat hintailmoitukseni</button>
+<p class="note"><b>Lataus:</b> <span id="src">35 oikeaa latauspaikkaa, hinnat haettu 1.1.2027 eivätkä päivity itsestään.</span> Jokin latauspaikka voi silti puuttua, ja kaupunkialueen ulkopuoliset on jätetty pois. Yhtiön omassa sovelluksessa hinta voi olla eri, joten tarkista se ennen latausta. Lähde: Fintraffic / <a href="https://www.digitraffic.fi/en/road-traffic/afir/">digitraffic.fi</a>, lisenssi <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Hintoihin on lisätty arvonlisävero ja ne on pyöristetty.</p><p class="note">Etäisyydet ovat linnuntietä keskustasta.</p></section></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>{
+const $=i=>document.getElementById(i),F={95:'95',98:'98',d:'Diesel'},T=Date.now(),KEY='hintakartta-omat';
+// at = paikka kartalla (leveys- ja pituusaste), p = hinnat, m = hinnan ikä minuutteina
+let D=[
+{id:'a',n:'Ketju A',w:'Hornhattula',at:[60.399,25.6245],km:2.3,p:{95:1.849,98:1.949,d:1.789},m:{95:35,98:35,d:120}},
+{id:'b',n:'Ketju B',w:'Huhtinen',at:[60.41027,25.66485],km:1.9,p:{95:1.855,98:1.959,d:1.779},m:{95:190,98:190,d:50}},
+{id:'c',n:'Ketju C',w:'Peippola',at:[60.3835,25.64],km:1.7,p:{95:1.879,98:1.979,d:1.819},m:{95:15,98:600,d:15}},
+{id:'d',n:'Ketju D',w:'Keskusta',at:[60.39164,25.66397],km:0.2,p:{95:1.919,98:2.019,d:1.849},m:{95:80,98:80,d:80}},
+{id:'e',n:'Ketju A',w:'Gammelbacka',at:[60.37383,25.63265],km:2.8,p:{95:1.869,98:1.969,d:1.799},m:{95:1900,98:1900,d:1900}},
+{id:'f',n:'Ketju B',w:'Kevätkumpu',at:[60.38761,25.70131],km:2.1,p:{95:1.889,98:1.989,d:1.829},m:{95:300,98:300,d:2900}},
+// Oikeat latauspaikat: Fintraffic / digitraffic.fi, CC BY 4.0, haettu 1.1.2027. Hintoihin on lisätty ALV 25,5 %, jos se puuttui.
+// g = laturit tehon mukaan: kw teho, n määrä, p hinta €/kWh, y yöhinta klo 20–7, x lisämaksu, c pistoke
+{id:'g',n:'St1',w:'Kuninkaanportti',os:'Harabackankatu 1',at:[60.393314,25.60956],km:3.0,ev:1,upd:'22.12.2026',g:[{kw:400,n:12,p:.34}]},
+{id:'h',n:'ABC',w:'S-market Näsi',os:'Aleksanterinkaari 1',at:[60.387427,25.651142],km:1.0,ev:1,upd:'17.9.2026',g:[{kw:22,n:4,p:.26,y:.20,x:'yli 2 tuntia klo 7–20: +0,10 €/min'},{kw:50,n:1,p:.32,y:.28,c:'CHAdeMO',x:'yli 1,5 tuntia: +0,20 €/min'},{kw:150,n:3,p:.36,y:.32,x:'yli 1 tunti: +0,20 €/min'}]},
+{id:'i',n:'Recharge',w:'Kuninkaanportti',os:'Tekniikankatu 1',at:[60.393192,25.611523],km:2.9,ev:1,upd:'9.11.2026',g:[{kw:50,n:2,p:.39,c:'CHAdeMO'},{kw:185,n:8,p:.39}]},
+{id:'j',n:'K-Lataus',w:'K-Supermarket Tarmola',os:'Asentajantie 1',at:[60.399727,25.686401],km:1.4,ev:1,upd:'24.12.2026',g:[{kw:22,n:4,p:.34,x:'yli 2 tuntia: +0,02 €/min'},{kw:100,n:4,p:.45,x:'yli 1 tunti: +0,20 €/min'},{kw:320,n:6,p:.45,x:'yli 1 tunti: +0,20 €/min'}]},
+{id:'k',n:'Tesla',w:'Kuninkaanportti',os:'Ratsumestarinkatu 9',at:[60.388088,25.606531],km:3.3,ev:1,upd:'5.11.2026',g:[{kw:250,n:12,p:.40,x:'ruuhkassa voi tulla lisämaksu'}]},
+{id:'l',n:'ABC',w:'Lundi',os:'Rauhankatu 24',at:[60.394164,25.664069],km:0.1,ev:1,upd:'1.12.2026',g:[{kw:300,n:6,p:.36,y:.30,x:'yli 1 tunti: +0,20 €/min'}]},
+{id:'m',n:'K-Lataus',w:'K-Rauta',os:'Ratsumestarinkatu 3',at:[60.39097,25.604319],km:3.3,ev:1,upd:'24.12.2026',g:[{kw:22,n:4,p:.34,x:'yli 2 tuntia: +0,02 €/min'},{kw:200,n:4,p:.45,x:'yli 1 tunti: +0,20 €/min'}]},
+{id:'n',n:'K-Lataus',w:'K-Market Haikko',os:'Hallitie 2',at:[60.36036,25.612175],km:4.7,ev:1,upd:'24.12.2026',g:[{kw:50,n:1,p:.45,c:'CHAdeMO',x:'yli 1 tunti: +0,20 €/min'},{kw:150,n:2,p:.45,x:'yli 1 tunti: +0,20 €/min'}]},
+// Wolttinen: nimi, osoite, paikka, etäisyys, laturien määrä (sama hinta kaikissa)
+...[['Porvoon vesilaitos','Mestarintie 2',60.402539,25.677777,1.3,2],
+['Hornhattulan päiväkoti','Mika Waltarin katu 10',60.395615,25.629073,2.0,1],
+['Päiväkoti Metsätähti','Kultalistankatu 12',60.385246,25.655775,1.0,1],
+['Ströhö','Lundinkatu 3',60.392553,25.661108,0.2,2],
+['Lyceiparkens skola','Suistokatu 15',60.38787,25.669588,0.6,1],
+['Porvoon Keskuskoulu','Aleksanterinkatu 25',60.392168,25.675849,0.6,2],
+['Porvoon kaupungintalo','Raatihuoneenkatu 9',60.392111,25.665674,0.1,1],
+['Porvoon uimahalli','Cygnaeuksenkatu 9',60.388394,25.672736,0.7,1],
+['Albert Edelfeltin koulu','Näsin Koulukatu 3',60.38759,25.647404,1.1,1],
+['Johannisberg','Johannisbergintie 31',60.395343,25.636949,1.6,1],
+['Kvarnbackens skola','Kallenlinnankatu 13',60.398806,25.670338,0.7,4],
+['Huhtisen koulu','Huhtisentie 7',60.409278,25.664798,1.8,2],
+['Näsin terveysasema','Askolinintie 1',60.385642,25.647218,1.3,2],
+['Pääskytien koulu','Pääskytie 1',60.378174,25.640256,2.1,2],
+['Gammelbackan päiväkoti','Viertotie 3',60.371707,25.636833,2.8,1],
+['Kokonniemen jäähalli','Jääkiekkotie 1',60.382107,25.64632,1.6,2],
+['Hamarin koulu','Hamarintie 34',60.365739,25.638918,3.4,1],
+['Toukovuoren päiväkoti','Toukovuori',60.379009,25.701658,2.6,1],
+['Haikkoontörmän päiväkoti','Kevätkukantie 1',60.364443,25.623298,3.9,1],
+['Omenatarhan päiväkoti','Vanha Veckjärventie 1',60.399912,25.70637,2.4,1],
+['Mäntykummun päiväkoti','Hansatie 11',60.391516,25.700717,2.0,1],
+['Kevätkummun koulu','Sammontie 3',60.387695,25.697954,1.9,2],
+['Linnankosken lukio','Runeberginkatu 23',60.391323,25.663316,0.2,1],
+['Itä-Uudenmaan pelastuslaitos','Ruiskumestarinkatu 2',60.391588,25.608538,3.1,1],
+['Huhtisen päiväkoti','Tapani Löfvingin katu 13',60.407254,25.668861,1.6,2],
+['Linnajoen koulu','Sparrenkatu 6',60.390099,25.674996,0.7,2],
+['Eestinmäen päiväkoti','Hollituvantie 10',60.379607,25.613729,3.2,1]].map(([w,os,la,lo,km,n],i)=>({id:'w'+i,n:'Wolttinen',w,os,at:[la,lo],km,ev:1,upd:i?'15.11.2024':'5.11.2026',info:/koulu|skola|lukio|päiväkoti/i.test(w)?'Laturi on koulun tai päiväkodin yhteydessä, joten tarkista paikan päällä, milloin sitä saa käyttää.':'',g:[{kw:i?11:22,n,p:.20}]}))];
+let got='1.1.2027';const pv=t=>/^\d{4}-/.test(t)?t.split('-').reverse().map(Number).join('.'):t;
+D=D.filter(s=>s.ev);   // keksityt bensahinnat pois julkisesta versiosta
+let own=[];try{own=JSON.parse(localStorage[KEY]||'[]')}catch{}
+let S={f:'ev',sort:'p',q:'',free:false,fast:false,open:null,first:null,fuel:'95',val:'',msg:'',more:false};
+const num=(v,n)=>isFinite(v)?v.toFixed(n).replace('.',','):'–',
+get=(s,f)=>{const o=own.filter(r=>r.id===s.id&&r.f===f).pop();return o?{v:o.v,t:o.t,own:1}:{v:s.p[f],t:T-s.m[f]*6e4}},
+age=t=>{const m=Math.round((Date.now()-t)/6e4);return m<1?'juuri nyt':m<60?m+' min sitten':m<1440?Math.round(m/60)+' h sitten':Math.round(m/1440)+' pv sitten'},
+old=t=>Date.now()-t>864e5,fuel=()=>F[S.f]?S.f:'95',
+// w = hinnat kellonajan mukaan Suomen aikaa: [alku, loppu, €/kWh, viikonpäivät]
+wins=g=>g.w||(g.y?[['07:00','20:00',g.p],['20:00','07:00',g.y]]:[['00:00','24:00',g.p]]),
+now=g=>{const o={};for(const x of new Intl.DateTimeFormat('en-GB',{weekday:'long',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Europe/Helsinki'}).formatToParts(new Date()))o[x.type]=x.value;
+ const t=o.hour+':'+o.minute,d=o.weekday.toUpperCase(),w=wins(g),x=w.find(([a,b,,e])=>(!e||e.includes(d))&&(a<b?t>=a&&t<b:t>=a||t<b));return(x||w[0])?.[2]??Infinity},
+big=s=>Math.max(...s.g.map(g=>g.kw)),
+grp=(s,fast)=>s.g.filter(g=>!fast||g.kw>=150).reduce((a,b)=>now(b)<now(a)?b:a),
+evp=(s,fast)=>now(grp(s,fast)),price=s=>s.ev?evp(s,S.f==='ev'&&S.fast):get(s,fuel()).v,
+klo=t=>t.replace(/^0/,'').replace(':00','').replace(':','.'),
+esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+// Yö ja päivä: seuraa puhelimen asetusta, kunnes painiketta painetaan
+const root=document.documentElement,mq=matchMedia('(prefers-color-scheme:dark)');
+let mode=null;try{mode=localStorage['hintakartta-tila']||null}catch{}
+function night(){return mode?mode==='dark':root.dataset.theme?root.dataset.theme==='dark':mq.matches}
+function paint(){const n=night();root.dataset.mode=n?'dark':'light';$('mode').setAttribute('aria-label',n?'Vaihda päivätilaan':'Vaihda yötilaan');$('mode').innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+(n?'M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6L19 19M5 19l1.4-1.4M17.6 6.4L19 5':'M20 14.5A8.5 8.5 0 0 1 9.5 4A8.5 8.5 0 1 0 20 14.5')+'"/></svg>';for(const [o,z] of tiles){const u=z+(n?'-yo':'')+'.webp';if(o._url!==u)o.setUrl(u)}}
+$('mode').onclick=()=>{mode=night()?'light':'dark';try{localStorage['hintakartta-tila']=mode}catch{}paint()};
+mq.addEventListener('change',paint);const themeWatch=new MutationObserver(paint);themeWatch.observe(root,{attributeFilter:['data-theme']});
+// Kartta: kolme tarkkuutta, vaihtuu zoomatessa. [zoom, vasen, ylä, leveys, korkeus] pikseleinä
+let map,pins,tiles=[];
+if(window.L){
+ map=L.map('map',{zoomSnap:0,zoomDelta:.8,wheelPxPerZoomLevel:90,maxZoom:16.5,maxBoundsViscosity:1,zoomControl:false,attributionControl:false});
+ const box=(z,x,y,w,h)=>L.latLngBounds(map.unproject([x,y],z),map.unproject([x+w,y+h],z)),
+ wide=box(13,1197365,603755,1457,1263),
+ mk=(n,b)=>{const o=L.imageOverlay(n+(night()?'-yo':'')+'.webp',b,{alt:''});tiles.push([o,n]);return o},
+ z14=mk('z14',box(14,2395429,1208389.5,1450,900)),z15=mk('z15',box(15,4790858,2416779,2900,1800)),
+ level=()=>{const z=map.getZoom();z>13.4?z14.addTo(map):z14.remove();if(z>14.4)z15.addTo(map).bringToFront();else z15.remove()};
+ mk('z13',wide).addTo(map);map.setMaxBounds(wide);
+ L.control.zoom({position:'bottomright',zoomInTitle:'Lähennä',zoomOutTitle:'Loitonna'}).addTo(map);
+ L.control.attribution({position:'bottomleft',prefix:false}).addAttribution('© <a href="https://www.openstreetmap.org/copyright">OpenStreetMapin tekijät</a>').addTo(map);
+ const all=()=>map.fitBounds(L.latLngBounds(D.map(s=>s.at)),{paddingTopLeft:[40,84],paddingBottomRight:[40,60]}),
+ min=()=>map.setMinZoom(map.getBoundsZoom(wide,true));
+ pins=L.layerGroup().addTo(map);map.on('zoomend',()=>{level();if(shown.length)pinAll(shown,top)});
+ const go=()=>{min();if(S.view)map.setView(S.view.slice(0,2),S.view[2],{animate:false});else all();level();map.on('moveend',()=>{const c=map.getCenter();S.view=[c.lat,c.lng,map.getZoom()]})};
+ $('all').onclick=all;map.on('resize',min);map.go=go;
+}else $('all').hidden=true;
+// Kartalta tai nostokortista valittu paikka siirtyy listan ensimmäiseksi
+function pick(id){set({open:id,first:id,val:'',msg:''});map?.panTo(D.find(s=>s.id===id).at);scrollTo({top:0});$('r-'+id).firstChild.focus({preventScroll:true})}
+const bolt='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>';
+// Kaikki-näkymän ruutu, jossa on kaksi halvinta hintaa. f = 95, d, ev tai fast
+function part(L,f,name){
+ const ev=f==='ev'||f==='fast',v=s=>ev?evp(s,f==='fast'):get(s,f).v,ok=L.filter(s=>!!s.ev===ev&&(f!=='fast'||big(s)>=150)&&(ev?isFinite(v(s)):!old(get(s,f).t)));if(!ok.length)return '';
+ const c=ok.reduce((a,b)=>v(b)<v(a)?b:a);
+ return `<button data-pick="${c.id}" data-as="${f}"><span>${name}</span><strong>${num(v(c),ev?2:3)}<small>${ev?'€/kWh':'€/l'}</small></strong><span>${esc(c.n)}, ${esc(c.w)}</span><span style="font-weight:400">${ev?grp(c,f==='fast').kw+' kW':'esimerkkihinta'}</span></button>`}
+const duo=(cls,html)=>html?`<div class="top duo${cls}">${html}</div>`:'';
+function card(L,ev,fast){
+ const v=s=>ev?evp(s,fast):price(s),ok=L.filter(s=>!!s.ev===ev&&(!fast||big(s)>=150)&&(ev?isFinite(v(s)):!old(get(s,fuel()).t)));if(!ok.length)return '';
+ const c=ok.reduce((a,b)=>v(b)<v(a)?b:a),save=(Math.max(...ok.map(v))-v(c))*(ev?20:50);
+ return `<button class="top${fast?' q':ev?' e':''}" data-pick="${c.id}"><span>${fast?'Halvin pikalataus':ev?'Halvin lataus':'Halvin '+F[fuel()].toLowerCase()}</span><strong>${num(v(c),ev?2:3)}<small>${ev?'€/kWh':'€/l'}</small></strong><span>${esc(c.n)}, ${esc(c.w)}</span><span style="font-weight:400">${ev?grp(c,fast).kw+' kW':'esimerkkihinta'}</span>${save>.005?`<span style="font-weight:400;margin-top:6px">${ev?'20 kWh':'50 litraa'}: säästät ${num(save,2)} € kalleimpaan verrattuna</span>`:''}</button>`}
+function save(){try{localStorage[KEY]=JSON.stringify(own)}catch{}}
+function pin(s,best,rest){
+ const t=num(price(s),s.ev?2:3)+(rest.length?' +'+rest.length:''),on=S.open===s.id;
+ window.L.marker(s.at,{title:`${s.n}, ${s.w}, ${t}${s.ev?'':', esimerkki'}`,zIndexOffset:on?2000:best?1000:s.ev?500:0,riseOnHover:true,
+  icon:window.L.divIcon({className:'',iconSize:[0,0],html:`<span data-pin="${s.id}" class="pin${s.ev?' ev':' demo'}${best?' best':''}${on?' on':''}">${t}</span>`})})
+ .on('click',()=>rest.length?map.fitBounds(window.L.latLngBounds([s,...rest].map(o=>o.at)),{padding:[70,90],maxZoom:16}):pick(s.id)).addTo(pins);
+}
+// Lähekkäiset latauspaikat näkyvät yhtenä merkkinä, kunnes karttaa lähennetään. Edessä on valittu tai halvin.
+function pinAll(L,best){
+ pins.clearLayers();const left=[...L].sort((a,b)=>(b.id===S.open)-(a.id===S.open)||Math.min(price(a),99)-Math.min(price(b),99)),z=map.getZoom(),P=s=>map.project(s.at,z);
+ while(left.length){const s=left.shift(),p=P(s),rest=[];
+  if(s.ev)for(let i=left.length-1;i>=0;i--){const o=left[i],q=P(o);if(o.ev&&Math.abs(p.x-q.x)<56&&Math.abs(p.y-q.y)<34)rest.push(...left.splice(i,1))}
+  pin(s,s===best||rest.includes(best),rest)}
+}
+let shown=[],top=null;
+function draw(){
+ const opts=S.f==='all'?[['km','Lähin']]:[['p','Halvin'],['km','Lähin'],...(F[S.f]?[['t','Tuorein']]:[])];
+ if(!opts.some(o=>o[0]===S.sort))S.sort=opts[0][0];
+ $('seg').innerHTML=[['all','Kaikki'],...[['95','95'],['98','98'],['d','Diesel']],['ev','Lataus']].map(([k,l])=>`<button data-f="${k}" aria-pressed="${S.f===k}">${l}</button>`).join('');
+ $('sort').innerHTML=opts.map(([k,l])=>`<option value="${k}"${k===S.sort?' selected':''}>${l}</option>`).join('');
+ $('chk').hidden=S.f!=='ev';$('chk').style.display=S.f==='ev'?'':'none';
+ $('fast').checked=S.fast;if($('q').value!==S.q)$('q').value=S.q;
+ const q=S.q.trim().toLowerCase();
+ const L=D.filter(s=>(S.f==='all'||(S.f==='ev')===!!s.ev)&&(s.n+' '+s.w).toLowerCase().includes(q)&&(S.f!=='ev'||(!S.fast||big(s)>=150)))
+  .sort((a,b)=>S.sort==='p'?Math.min(price(a),99)-Math.min(price(b),99)||a.km-b.km:S.sort==='t'?get(b,S.f).t-get(a,S.f).t:a.km-b.km).sort((a,b)=>(b.id===S.first)-(a.id===S.first));
+ const fresh=L.filter(s=>s.ev?isFinite(price(s)):!old(get(s,fuel()).t)),best=S.f==='all'?null:fresh.reduce((a,b)=>!a||price(b)<price(a)?b:a,null);
+ $('hero').hidden=!!S.first;$('hero').innerHTML=S.f==='all'?duo('',part(L,'95','Halvin 95')+part(L,'d','Halvin diesel'))+duo(' e',part(L,'ev','Halvin lataus')+part(L,'fast','Halvin pikalataus')):S.f==='ev'?(S.fast?'':card(L,true))+card(L,true,true):card(L,false);
+ $('sum').textContent=!L.length?'Ei osumia. Kokeile väljempää hakua.':L.length+(L.length===1?' paikka':' paikkaa')+(S.f==='all'?', bensasta näkyy 95:n hinta':!best?', ei tuoreita hintoja':'');
+ shown=L;top=best;if(pins)pinAll(L,best);
+ const N=12,V=S.more?L:L.filter((s,i)=>i<N||s.id===S.open);$('more').hidden=V.length===L.length;$('more').textContent=`Näytä kaikki ${L.length} paikkaa`;
+ $('list').innerHTML=V.map(s=>{const g=s.ev?null:get(s,fuel()),o=S.open===s.id;
+  return `<li id="r-${s.id}" class="${s.ev?'ev':''}"><button class="row" data-open="${s.id}" aria-expanded="${o}"><span class="av">${s.ev?bolt:s.n.slice(-1)}</span><span><b>${esc(s.n)}, ${esc(s.w)}</b><small>${num(s.km,1)} km, </small><small class="${g&&old(g.t)?'old':''}">${s.ev?`${(c=>c+(c===1?' laturi':' laturia'))(s.g.reduce((a,g)=>a+g.n,0))}, ${s.g.length>1?s.g[0].kw+'–':''}${big(s)} kW`:'esimerkki, '+age(g.t)+(g.own?' (oma ilmoitus)':old(g.t)?', vanha hinta':'')}</small></span><span class="pr">${num(price(s),s.ev?2:3)}<small>${s.ev?'€/kWh':'€/l, '+F[fuel()]}</small></span></button>${o?`<div class="more">${s.ev?
+  `<dl>${s.g.map(g=>`<dt>${g.kw} kW${g.c?' '+g.c:''}, ${g.n} kpl${wins(g).length>1?`<br><small>${[...new Set(wins(g).map(([a,b,p])=>`klo ${klo(a)}–${klo(b)} ${num(p,2)}`))].join(', ')} €/kWh</small>`:''}${g.x?`<br><small>${esc(g.x)}</small>`:''}</dt><dd>${isFinite(now(g))?`<b>${num(now(g),2)} €/kWh</b><br><small>20 kWh: ${num(now(g)*20,2)} €</small>`:'Ei kWh-hintaa'}</dd>`).join('')}</dl><small>${esc(s.os)}${/Porvoo|Borgå/.test(s.os)?'':', Porvoo'}. ${s.upd?`Yhtiö päivitti hinnan ${esc(pv(s.upd))}. `:''}Haettu sovellukseen ${got}.${s.info?' '+esc(s.info):''}</small>`:
+  `<dl>${Object.keys(F).sort((a,b)=>'95 98 d'.indexOf(a)-'95 98 d'.indexOf(b)).map(f=>{const r=get(s,f);return `<dt>${F[f]}, ${age(r.t)}</dt><dd><b>${num(r.v,3)} €</b></dd>`}).join('')}</dl>
+  <form id="rep" novalidate><label>Polttoaine<select id="rf">${['95','98','d'].map(f=>`<option value="${f}"${S.fuel===f?' selected':''}>${F[f]}</option>`).join('')}</select></label><label>Hinta, €/l<input id="rv" inputmode="decimal" autocomplete="off" placeholder="1,859"></label><button class="btn">Ilmoita</button></form><p class="msg" role="status"></p>`}</div>`:''}</li>`}).join('');
+ if($('rv')){$('rv').value=S.val;document.querySelector('.msg').textContent=S.msg}
+ $('undo').hidden=!own.length;
+}
+function set(o){Object.assign(S,o);draw()}
+$('seg').onclick=e=>{const f=e.target.dataset.f;if(f){set({f,sort:f==='all'?'km':'p',open:null,first:null,msg:'',more:false,fuel:F[f]?f:'95'});document.querySelector(`[data-f="${f}"]`).focus()}};
+$('hero').onclick=e=>{const b=e.target.closest('[data-pick]');if(b){if(b.dataset.as==='d')Object.assign(S,{f:'d',fuel:'d',sort:'p'});pick(b.dataset.pick)}};
+$('sort').onchange=e=>set({sort:e.target.value});$('q').oninput=e=>set({q:e.target.value,first:null});
+$('fast').onchange=e=>set({fast:e.target.checked});
+$('list').onclick=e=>{const b=e.target.closest('[data-open]');if(b){const id=b.dataset.open;set({open:S.open===id?null:id,first:S.open===id?null:S.first,val:'',msg:''});if(S.open&&map)map.panTo(D.find(s=>s.id===id).at);$('r-'+id).firstChild.focus({preventScroll:true})}};
+$('list').oninput=e=>{if(e.target.id==='rv')S.val=e.target.value;if(e.target.id==='rf')S.fuel=e.target.value};
+$('list').onsubmit=e=>{e.preventDefault();const t=S.val.trim().replace(',','.'),v=Number(t);
+ if(!t||!(v>=1&&v<=4))return set({msg:'Tarkista hinta. Kirjoita se muodossa 1,859.'});
+ own=own.filter(r=>!(r.id===S.open&&r.f===S.fuel));own.push({id:S.open,f:S.fuel,v,t:Date.now()});save();set({val:'',msg:`Kiitos! ${F[S.fuel]} on nyt ${num(v,3)} €.`})};
+$('more').onclick=()=>set({more:true});
+$('undo').onclick=()=>{own=[];save();set({msg:''})};
+const h=window.claude?.hot;h?.snapshot?.(()=>S);
+const start=d=>{if(d&&d.f)S={...S,...d};paint();map?.go();draw()};
+h?.ready?h.ready(start):start(h?.data);
+// Omassa verkko-osoitteessa tuoreet tiedot tulevat data.json-tiedostosta. Ilman sitä käytetään yllä olevia.
+let last=0;
+async function load(){
+ if(Date.now()-last<9e5)return;last=Date.now();
+ try{const r=await fetch('data.json',{cache:'no-cache'});if(!r.ok)return;const d=await r.json();if(!d.paikat?.length)return;
+  const t=new Date(d.haettu),late=Date.now()-t>864e5;got=t.toLocaleString('fi-FI',{day:'numeric',month:'numeric',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Helsinki'});
+  D=[...D.filter(s=>!s.ev),...d.paikat];if(!D.some(s=>s.id===S.open))S.open=S.first=null;
+  $('src').textContent=`${d.paikat.length} oikeaa latauspaikkaa, hinnat haettu ${got}. ${late?'Päivitys on myöhässä, joten hinnat voivat olla vanhoja.':'Hinnat päivittyvät itsestään.'}`;draw()}catch{}
+}
+load();document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
+}</script></body></html>

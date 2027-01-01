@@ -1,0 +1,42 @@
+name: Päivitä hinnat
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: paivita
+  cancel-in-progress: false
+jobs:
+  paivita:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.julkaisu.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Hae hinnat Digitrafficista
+        id: hae
+        run: node hae.mjs
+      - name: Tallenna muuttuneet hinnat
+        if: steps.hae.outputs.muuttui == 'true'
+        run: |
+          git config user.name "tolppa-paivitys"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add sivu/data.json
+          git commit -m "Hinnat päivitetty"
+          git push
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: sivu
+      - id: julkaisu
+        uses: actions/deploy-pages@v4
