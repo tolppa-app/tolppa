@@ -42,12 +42,14 @@ export function hinnasto(t) {
     for (const c of e.priceComponents) {
       const v = vero(c); if (!(v > 0)) { if (c.type === 'ENERGY') w.push([r.startTime || '00:00', r.endTime || '24:00', 0, r.dayOfWeek]); continue; }
       if (c.type === 'ENERGY' && !(r.minDuration > 0)) w.push([koko(r) ? '00:00' : r.startTime, koko(r) ? '24:00' : r.endTime, snt(v), r.dayOfWeek?.length < 7 ? r.dayOfWeek : null]);
+      else if (/TIME/.test(c.type) && v / 60 < 0.005) continue;   // alle puoli senttiä minuutissa
       else if (c.type === 'TIME') x.add(`${min}+${fi(v / 60)} €/min${min ? '' : ' koko latauksen ajan'}`);
       else if (c.type === 'FLAT') x.add(`aloitusmaksu ${fi(v)} €`);
       else if (c.type === 'CONGESTION_TIME') x.add('ruuhkassa voi tulla lisämaksu');
       else if (c.type === 'PARKING_TIME' && !e.priceComponents.some(o => o.type === 'TIME')) x.add(`${min}pysäköinti +${fi(v / 60)} €/min`);
     }
   }
+  for (const a of [...x]) if (a.includes('pysäköinti ') && x.has(a.replace('pysäköinti ', ''))) x.delete(a);
   const sama = new Set(w.map(a => a[2])).size === 1;
   return {w: sama ? [['00:00', '24:00', w[0][2], null]] : w, x: [...x].join(', ')};
 }
@@ -66,7 +68,8 @@ export function paikka(f, hinnat) {
   }
   let w = (p.name || '').replace(/, ?Finland$/, '').replace(/\bPorvoo\b(?!n)/g, '');
   for (const s of [n, o.details?.name, 'Lataus']) { w = w.trim(); if (s && (w + ' ').toLowerCase().startsWith(s.toLowerCase() + ' ')) w = w.slice(s.length); }
-  w = w.replace(/\s+/g, ' ').replace(/^[\s,-]+|[\s,-]+$/g, '');
+  w = w.replace(/\bID ?\d+\b/g, '').replace(/\s+/g, ' ').replace(/^[\s,\/-]+|[\s,\/-]+$/g, '');
+  w = w.charAt(0).toUpperCase() + w.slice(1);
   return {id: `${o.partyId}-${p.id}`.replace(/[^\w-]/g, '_'), n, w: w || katu(p.address.street) || 'Porvoo', os: [katu(p.address.street), p.address.city].filter(Boolean).join(', '),
     at: [la, lo], km: etaisyys([la, lo]), ev: 1, upd: upd.slice(0, 10), info: /koulu|skola|lukio|päiväkoti|daghem/i.test(p.name) ? 'Laturi on koulun tai päiväkodin yhteydessä, joten tarkista paikan päällä, milloin sitä saa käyttää.' : '',
     g: [...g.values()].sort((a, b) => a.kw - b.kw)};
