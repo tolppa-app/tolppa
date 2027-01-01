@@ -1,9 +1,8 @@
-// Hakee latauspaikat ja hinnat Digitrafficista (Fintraffic, CC BY 4.0) ja tallentaa Porvoon tiedot sovellukselle.
+// Hakee latauspaikat ja hinnat Digitrafficista (Fintraffic, CC BY 4.0) ja tallentaa koko Suomen tiedot sovellukselle.
 import {readFile, writeFile} from 'node:fs/promises';
 const API = process.env.API || 'https://afir.digitraffic.fi/api/charging-network/v1';
 const OUT = process.env.OUT || 'sivu/data.json';
-const ALUE = {lo: [25.546, 25.794], la: [60.342, 60.447]};   // kartan kattama alue
-const KESKUSTA = [60.39312, 25.66483], ALV = 25.5;
+const ALV = 25.5;
 const katu = t => (t || '').replace(/^(\d+\w?), (.+)$/, '$2 $1');   // "9, Katu" muotoon "Katu 9"
 const NIMET = {KCH: 'K-Lataus', '001': 'Virta', FIN: 'Virta', WLT: 'Wolttinen', PLG: 'Plugit', NES: 'Neste', EVE: 'Evenli', FPP: 'Finnpark', 911: 'Porsche', KAR: 'Kärkkäinen', WTY: 'Wattery'};
 
@@ -53,9 +52,6 @@ export function hinnasto(t) {
   const sama = new Set(w.map(a => a[2])).size === 1;
   return {w: sama ? [['00:00', '24:00', w[0][2], null]] : w, x: [...x].join(', ')};
 }
-function etaisyys([la, lo]) {
-  return Math.round(Math.hypot((la - KESKUSTA[0]) * 111.2, (lo - KESKUSTA[1]) * 111.2 * Math.cos(60.4 * Math.PI / 180)) * 10) / 10;
-}
 export function paikka(f, hinnat) {
   const p = f.properties, [lo, la] = f.geometry.coordinates, o = p.operator;
   const n = NIMET[o.partyId] || o.details?.name || o.partyId, g = new Map(); let upd = '';
@@ -66,15 +62,18 @@ export function paikka(f, hinnat) {
     const r = {kw: Math.round((c.maxElectricPower || 0) / 1000), n: 1, c: c.standard === 'CHADEMO' ? 'CHAdeMO' : '', ...h};
     const k = JSON.stringify([r.kw, r.c, r.w, r.x]); g.has(k) ? g.get(k).n++ : g.set(k, r);
   }
-  let w = (p.name || '').replace(/, ?Finland$/, '').replace(/\bPorvoo\b(?!n)/g, '');
-  for (const s of [n, o.details?.name, 'Lataus']) { w = w.trim(); if (s && (w + ' ').toLowerCase().startsWith(s.toLowerCase() + ' ')) w = w.slice(s.length); }
-  w = w.replace(/\bID ?\d+\b/g, '').replace(/\s+/g, ' ').replace(/^[\s,\/-]+|[\s,\/-]+$/g, '');
+  const k = siisti(p.address.city || ''), pois = [n, o.details?.name, 'Lataus'];
+  let w = (p.name || '').replace(/, ?Finland$/, '');
+  for (const s of pois) { w = w.trim(); if (s && (w + ' ').toLowerCase().startsWith(s.toLowerCase() + ' ')) w = w.slice(s.length); }
+  // Kaupungin nimi näkyy erikseen, joten se poistetaan paikan nimestä
+  w = w.replace(/\bID ?\d+\b/g, '').split(/\s+/).filter(x => x.replace(/[^\p{L}-]/gu, '').toLowerCase() !== k.toLowerCase()).join(' ').replace(/^[\s,\/-]+|[\s,\/-]+$/g, '');
   w = w.charAt(0).toUpperCase() + w.slice(1);
-  return {id: `${o.partyId}-${p.id}`.replace(/[^\w-]/g, '_'), n, w: w || katu(p.address.street) || 'Porvoo', os: [katu(p.address.street), p.address.city].filter(Boolean).join(', '),
-    at: [la, lo], km: etaisyys([la, lo]), ev: 1, upd: upd.slice(0, 10), info: /koulu|skola|lukio|päiväkoti|daghem/i.test(p.name) ? 'Laturi on koulun tai päiväkodin yhteydessä, joten tarkista paikan päällä, milloin sitä saa käyttää.' : '',
-    g: [...g.values()].sort((a, b) => a.kw - b.kw)};
+  const os = siisti(katu(p.address.street));
+  return {id: `${o.partyId}-${p.id}`.replace(/[^\w-]/g, '_'), n, w: w || os || k, os, k, at: [+la.toFixed(5), +lo.toFixed(5)], upd: upd.slice(0, 10), g: [...g.values()].sort((a, b) => a.kw - b.kw)};
 }
-const sisalla = f => { const [lo, la] = f.geometry?.coordinates || []; return lo >= ALUE.lo[0] && lo <= ALUE.lo[1] && la >= ALUE.la[0] && la <= ALUE.la[1]; };
+// PORVOO -> Porvoo
+const siisti = t => t.trim().replace(/\s+/g, ' ').replace(/^[\p{Lu}\s\d-]{4,}$/u, x => x.toLowerCase().replace(/(^|[\s-])\p{L}/gu, y => y.toUpperCase()));
+const sisalla = f => { const [lo, la] = f.geometry?.coordinates || []; return f.properties.address?.countryCode === 'FIN' && lo > 19 && lo < 32 && la > 59 && la < 70.2; };
 const taloyhtio = f => /^(as\.? ?oy|asunto|bost)/i.test(f.properties.name || '');
 
 const [paikat, tariffit] = [await kaikki('locations', 'features'), await kaikki('tariffs', 'tariffs')];
@@ -82,9 +81,10 @@ const hinnat = new Map(tariffit.map(t => [`${t.partyId}*${t.id}`, t]));
 const tulos = paikat.filter(f => sisalla(f) && !taloyhtio(f) && f.properties.evses?.length).map(f => paikka(f, hinnat)).sort((a, b) => a.id < b.id ? -1 : 1);
 let vanha = null; try { vanha = JSON.parse(await readFile(OUT, 'utf8')); } catch {}
 // Jos tietoja tulee epäilyttävän vähän, vanhat jätetään voimaan
-const raja = Number(process.env.VAHINTAAN ?? 10);
+const raja = Number(process.env.VAHINTAAN ?? 3000);
 if (tulos.length < raja || (vanha && tulos.length < vanha.paikat.length / 2)) throw new Error(`Vain ${tulos.length} paikkaa, vanhat tiedot säilytetään`);
 await writeFile(OUT, JSON.stringify({haettu: new Date().toISOString(), paikat: tulos}));
-const muuttui = JSON.stringify(vanha?.paikat) !== JSON.stringify(tulos);
+// Tiedosto tallennetaan projektiin kerran vuorokaudessa, sivulle viedään aina tuorein
+const muuttui = !vanha || Date.now() - new Date(vanha.haettu) > 20 * 36e5 || vanha.paikat.length < raja;
 if (process.env.GITHUB_OUTPUT) await writeFile(process.env.GITHUB_OUTPUT, `muuttui=${muuttui}\n`, {flag: 'a'});
-console.log(`${paikat.length} paikkaa koko maassa, ${tulos.length} Porvoossa, ${tulos.filter(p => !p.g.some(g => g.w.length)).length} ilman kWh-hintaa. Muuttui: ${muuttui}`);
+console.log(`${paikat.length} paikkaa koko maassa, ${tulos.length} mukana, ${tulos.filter(p => !p.g.some(g => g.w.length)).length} ilman kWh-hintaa. Tallennetaan: ${muuttui}`);
