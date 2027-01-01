@@ -156,7 +156,7 @@ if(window.L){
  min=()=>map.setMinZoom(map.getBoundsZoom(wide,true));
  pins=L.layerGroup().addTo(map);map.on('zoomend',()=>{level();if(shown.length)pinAll(shown,top)});
  const go=()=>{min();if(S.view)map.setView(S.view.slice(0,2),S.view[2],{animate:false});else all();level();map.on('moveend',()=>{const c=map.getCenter();S.view=[c.lat,c.lng,map.getZoom()]})};
- $('all').onclick=all;map.on('resize',min);map.go=go;
+ $('all').onclick=all;map.on('resize',min);map.go=go;map.all=all;for(const e of['pointerdown','wheel'])map.getContainer().addEventListener(e,()=>{map.used=true},{passive:true});
 }else $('all').hidden=true;
 // Kartalta tai nostokortista valittu paikka siirtyy listan ensimmäiseksi
 function pick(id){set({open:id,first:id,val:'',msg:''});map?.panTo(D.find(s=>s.id===id).at);scrollTo({top:0});$('r-'+id).firstChild.focus({preventScroll:true})}
@@ -231,7 +231,7 @@ async function load(){
  try{const r=await fetch('data.json',{cache:'no-cache'});if(!r.ok)return;const d=await r.json();if(!d.paikat?.length)return;
   const t=new Date(d.haettu),late=Date.now()-t>864e5;got=t.toLocaleString('fi-FI',{day:'numeric',month:'numeric',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Helsinki'});
   D=[...D.filter(s=>!s.ev),...d.paikat];if(!D.some(s=>s.id===S.open))S.open=S.first=null;
-  $('src').textContent=`${d.paikat.length} oikeaa latauspaikkaa, hinnat haettu ${got}. ${late?'Päivitys on myöhässä, joten hinnat voivat olla vanhoja.':'Hinnat päivittyvät itsestään.'}`;draw()}catch{}
+  $('src').textContent=`${d.paikat.length} oikeaa latauspaikkaa, hinnat haettu ${got}. ${late?'Päivitys on myöhässä, joten hinnat voivat olla vanhoja.':'Hinnat päivittyvät itsestään.'}`;if(map&&!map.used&&!S.open)map.all();draw()}catch{}
 }
 load();document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
 }</script></body></html>
